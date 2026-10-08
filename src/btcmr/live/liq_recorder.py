@@ -33,6 +33,7 @@ import logging
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
@@ -70,8 +71,9 @@ class JsonlSink:
             f.write(json.dumps(record, separators=(",", ":")) + "\n")
 
 
-def log_session(event: str, exchange: str, detail: str = "", path: Path = SESSIONS_FILE) -> None:
+def log_session(event: str, exchange: str, detail: str = "", path: Path | None = None) -> None:
     """Append a connection event: connected | disconnected | stale."""
+    path = path or SESSIONS_FILE  # looked up at call time, so tests can redirect it
     path.parent.mkdir(parents=True, exist_ok=True)
     row = {"ts": now_utc_iso(), "exchange": exchange, "event": event, "detail": detail}
     with path.open("a") as f:
@@ -229,7 +231,8 @@ def setup_logging() -> None:
     console.setFormatter(fmt)
     log.setLevel(logging.INFO)
     log.addHandler(file_handler)
-    log.addHandler(console)
+    if sys.stderr.isatty():  # interactive run; under launchd the file log is enough
+        log.addHandler(console)
 
 
 # ---------------------------------------------------------------- launchd service

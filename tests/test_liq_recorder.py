@@ -156,3 +156,11 @@ def test_stop_is_immediate_even_when_feed_is_silent(tmp_path, monkeypatch):
         await asyncio.wait_for(task, timeout=2)
 
     asyncio.run(scenario())
+
+
+def test_tests_never_touch_real_sessions_file(tmp_path, monkeypatch):
+    """Regression: a default argument once bound the real path at import time."""
+    target = tmp_path / "s.jsonl"
+    monkeypatch.setattr(rec, "SESSIONS_FILE", target)
+    rec.log_session("connected", "binance")
+    assert target.exists()
