@@ -39,6 +39,8 @@ def test_ohlc_volume_and_delta_sign():
     assert r.volume == 4.5 and r.buy_volume == 2.0 and r.sell_volume == 2.5
     assert r.delta == -0.5  # taker buys 2.0 - taker sells 2.5
     assert r.n_trades == 4 and r.max_trade_qty == 2.0
+    assert r.quote_volume == pytest.approx(100 * 1 + 105 * 2 + 95 * 0.5 + 101 * 1)
+    assert r.price2_volume == pytest.approx(100**2 * 1 + 105**2 * 2 + 95**2 * 0.5 + 101**2 * 1)
 
 
 def test_empty_minutes_use_previous_close_never_a_later_price():

@@ -40,7 +40,7 @@ from btcmr.data.db import DEFAULT_SYMBOL, connect, dataset_files, sql_list
 from btcmr.paths import BARS_DIR, CLEAN_DIR, LIVE_DIR
 
 # Bump when the bar definition changes: older builds are then rebuilt automatically.
-BUILD_VERSION = 2  # 2: bad print filter
+BUILD_VERSION = 3  # 2: bad print filter, 3: price2_volume
 BAR_SET = "perp_1m"
 
 

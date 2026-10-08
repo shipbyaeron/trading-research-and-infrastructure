@@ -33,6 +33,7 @@ def synthetic_bars(days: int = 2, start: str = "2024-01-01", seed: int = 0) -> p
             "close": close,
             "volume": volume,
             "quote_volume": volume * close,
+            "price2_volume": volume * close * close,
             "buy_volume": buy,
             "sell_volume": volume - buy,
             "delta": 2 * buy - volume,

@@ -6,8 +6,8 @@ uses information published after its bar closed. This is what makes features bui
 of bars safe by construction.
 
 Columns
-    perp (from aggTrades)   open high low close volume quote_volume buy_volume sell_volume
-                            delta n_trades max_trade_qty
+    perp (from aggTrades)   open high low close volume quote_volume price2_volume
+                            buy_volume sell_volume delta n_trades max_trade_qty
     spot (from 1m klines)   spot_close spot_volume spot_delta
     open interest (5m)      oi oi_value oi_snapshot_ts + long/short ratio columns,
                             as of the latest snapshot PUBLISHED before the bar closed
@@ -15,6 +15,9 @@ Columns
     liquidations (BTCUSDT)  liq_long_usd liq_short_usd liq_long_n liq_short_n liq_covered
 
 Conventions
+    quote_volume = sum(price * qty) and price2_volume = sum(price^2 * qty) over the bar's
+    trades: running sums of these give the exact trade-weighted VWAP and its variance
+    (sigma^2 = sum(p^2 q) / sum(q) - VWAP^2), with no approximation from bar prices.
     volume in BTC. delta = taker buy volume - taker sell volume (BTC). A minute with no
     trades has volume 0 and open = high = low = close = previous close.
     liq_* are NaN wherever the recorder was not connected to every exchange for the whole
@@ -88,6 +91,7 @@ def trades_to_bars(
             "price": t["price"],
             "qty": t["qty"],
             "quote": t["price"] * t["qty"],
+            "price2_qty": t["price"] * t["price"] * t["qty"],
             "buy_qty": t["qty"].where(taker_buy, 0.0),
         }
     )
@@ -100,6 +104,7 @@ def trades_to_bars(
             "close": g["price"].last(),
             "volume": g["qty"].sum(),
             "quote_volume": g["quote"].sum(),
+            "price2_volume": g["price2_qty"].sum(),
             "buy_volume": g["buy_qty"].sum(),
             "n_trades": g.size(),
             "max_trade_qty": g["qty"].max(),
@@ -108,7 +113,7 @@ def trades_to_bars(
     bars = bars.reindex(minute_grid(start, end))
     bars.index.name = "ts"
 
-    for col in ["volume", "quote_volume", "buy_volume", "max_trade_qty"]:
+    for col in ["volume", "quote_volume", "price2_volume", "buy_volume", "max_trade_qty"]:
         bars[col] = bars[col].fillna(0.0)
     bars["n_trades"] = bars["n_trades"].fillna(0).astype("int64")
     # Empty minutes take the previous close (prev_close if the first minutes are empty).
@@ -117,7 +122,7 @@ def trades_to_bars(
         bars[col] = bars[col].fillna(bars["close"])
     bars["sell_volume"] = bars["volume"] - bars["buy_volume"]
     bars["delta"] = bars["buy_volume"] - bars["sell_volume"]
-    cols = ["open", "high", "low", "close", "volume", "quote_volume", "buy_volume",
+    cols = ["open", "high", "low", "close", "volume", "quote_volume", "price2_volume", "buy_volume",
             "sell_volume", "delta", "n_trades", "max_trade_qty"]  # fmt: skip
     return bars[cols].reset_index()
 
