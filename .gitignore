@@ -1,0 +1,25 @@
+# Data never goes in git (large, reproducible from downloaders)
+data/
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Secrets (Telegram token, API keys)
+.env
+*.secret
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
