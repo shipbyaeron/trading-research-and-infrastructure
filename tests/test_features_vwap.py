@@ -189,5 +189,16 @@ def test_matches_direct_computation_on_real_trades():
     assert out["sigma_session"].iloc[-1] == pytest.approx(818.5741, abs=1e-3)
 
 
-# ---------------------------------------------------------------- owner's own test
-# Add at least one test of your own below (see the exercise text).
+# ---------------------------------------------------------------- properties
+
+
+@pytest.mark.parametrize("anchor", ["session", "week"])
+def test_vwap_lies_between_running_low_and_high(anchor):
+    """A volume-weighted average of traded prices can never leave the traded range so far."""
+    bars = synthetic_bars(days=9)
+    vwap = vwap_bands(bars, anchor)[f"vwap_{anchor}"]
+    period = anchor_start(bars["ts"], anchor)
+    running_low = bars.groupby(period)["low"].cummin()
+    running_high = bars.groupby(period)["high"].cummax()
+    assert (vwap >= running_low - 1e-9).all()
+    assert (vwap <= running_high + 1e-9).all()
