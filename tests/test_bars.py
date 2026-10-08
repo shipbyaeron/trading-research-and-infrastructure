@@ -8,6 +8,7 @@ from btcmr.bars.build import (
     add_liquidations,
     add_open_interest,
     connected_intervals,
+    drop_bad_prints,
     trades_to_bars,
 )
 from btcmr.bars.pipeline import build_day, load_bars, write_day
@@ -149,3 +150,23 @@ def test_build_day_end_to_end(tmp_path):
     write_day(bars, info, bars_root / "perp_1m" / "BTCUSDT" / f"date={day}")
     loaded = load_bars(day, day, bars_root=bars_root)
     assert loaded["cvd"].iloc[-1] == pytest.approx(bars["delta"].sum())
+
+
+def test_bad_prints_are_dropped_but_fast_real_moves_kept():
+    rows = [(i, 100.0, 1.0, "buy") for i in range(50)]
+    rows += [(50, 148.0, 0.001, "buy")]  # glitch: +48% on a tiny size
+    rows += [(51 + i, 100.0 + 0.05 * i, 2.0, "buy") for i in range(40)]  # real 2% grind up
+    rows += [(91, 70.0, 0.001, "sell")]  # glitch down
+    clean, n = drop_bad_prints(trades(rows), max_dev=0.03, ref_trades=200)
+    assert n == 2
+    assert clean["price"].max() == pytest.approx(101.95)
+
+
+def test_bad_print_filter_only_looks_back():
+    rows = [(i, 100.0 + (i % 3), 1.0, "buy") for i in range(300)]
+    t = trades(rows)
+    base, _ = drop_bad_prints(t, 0.03, 200)
+    future_changed = t.copy()
+    future_changed.loc[200:, "price"] = 500.0  # wild future prices
+    after, _ = drop_bad_prints(future_changed, 0.03, 200)
+    assert after[after.index < 200].equals(base[base.index < 200])

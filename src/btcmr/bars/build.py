@@ -49,6 +49,22 @@ def minute_grid(start: pd.Timestamp, end: pd.Timestamp) -> pd.DatetimeIndex:
     )
 
 
+def drop_bad_prints(
+    trades: pd.DataFrame, max_dev: float, ref_trades: int
+) -> tuple[pd.DataFrame, int]:
+    """Remove off-market prints (exchange glitches) before building bars.
+
+    A trade is dropped if its price is more than `max_dev` (fraction) away from the median
+    price of the `ref_trades` trades BEFORE it. Only past trades are used, so the same
+    filter can run live, trade by trade, and cannot leak the future.
+
+    Returns (clean trades, number dropped).
+    """
+    ref = trades["price"].shift(1).rolling(ref_trades, min_periods=1).median()
+    bad = (trades["price"] / ref - 1).abs() > max_dev
+    return trades[~bad], int(bad.sum())
+
+
 def trades_to_bars(
     trades: pd.DataFrame,
     start: pd.Timestamp,

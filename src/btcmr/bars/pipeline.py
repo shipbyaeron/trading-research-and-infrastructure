@@ -32,6 +32,7 @@ from btcmr.bars.build import (
     add_liquidations,
     add_open_interest,
     add_spot,
+    drop_bad_prints,
     trades_to_bars,
 )
 from btcmr.config import load_params
@@ -39,7 +40,7 @@ from btcmr.data.db import DEFAULT_SYMBOL, connect, dataset_files, sql_list
 from btcmr.paths import BARS_DIR, CLEAN_DIR, LIVE_DIR
 
 # Bump when the bar definition changes: older builds are then rebuilt automatically.
-BUILD_VERSION = 1
+BUILD_VERSION = 2  # 2: bad print filter
 BAR_SET = "perp_1m"
 
 
@@ -55,8 +56,9 @@ def build_day(
     oi_publish_lag_s: float | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Build one UTC day of bars. Returns (bars, build_info)."""
+    data_params = load_params()["data"]
     if oi_publish_lag_s is None:
-        oi_publish_lag_s = load_params()["data"]["oi_publish_lag_s"]
+        oi_publish_lag_s = data_params["oi_publish_lag_s"]
     start = pd.Timestamp(day)
     end = start + pd.Timedelta(days=1)
     prev = day - timedelta(days=1)
@@ -78,8 +80,17 @@ def build_day(
         if not pc.empty:
             prev_close = float(pc["close"].iloc[0])
 
+    n_trades = len(trades)
+    trades, n_bad = drop_bad_prints(
+        trades, data_params["bad_print_max_dev"], data_params["bad_print_ref_trades"]
+    )
     bars = trades_to_bars(trades, start, end, prev_close)
-    info: dict = {"version": BUILD_VERSION, "day": day.isoformat(), "trades": len(trades)}
+    info: dict = {
+        "version": BUILD_VERSION,
+        "day": day.isoformat(),
+        "trades": n_trades,
+        "bad_prints_removed": n_bad,
+    }
 
     if "spot_klines_1m" in views:
         bars = add_spot(bars, q("SELECT * FROM spot_klines_1m WHERE date = ?", [day]))
