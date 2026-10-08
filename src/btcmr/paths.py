@@ -12,4 +12,5 @@ DATA_DIR = PROJECT_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"  # files exactly as downloaded
 CLEAN_DIR = DATA_DIR / "clean"  # validated parquet, partitioned by day
 BARS_DIR = DATA_DIR / "bars"  # 1m bars with delta / CVD / OI
+LIVE_DIR = DATA_DIR / "live"  # recorded live streams (liquidations); irreplaceable, backed up
 PARAMS_FILE = CONFIG_DIR / "params.yaml"
