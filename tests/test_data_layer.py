@@ -246,3 +246,16 @@ def test_real_download_one_metrics_day(tmp_path):
         raw_dir=tmp_path / "raw",
     )
     assert out.status in ("ok", "warn")
+
+
+def test_metrics_zero_oi_is_missing_not_a_failure(tmp_path):
+    ds = get_dataset("perp_metrics")
+    rows = [
+        f"2024-03-05 {h:02d}:{m:02d}:00,BTCUSDT,{0 if (h, m) == (1, 10) else 70000},4.5e9,1,1,1,1"
+        for h in range(24)
+        for m in range(0, 60, 5)
+    ]
+    df = parse_zip(make_zip(tmp_path / "m.zip", rows, header=",".join(ds.raw_columns)), ds)
+    assert df["oi"].isna().sum() == 1
+    report = validate(df, ds, DAY)
+    assert report.status == "warn"

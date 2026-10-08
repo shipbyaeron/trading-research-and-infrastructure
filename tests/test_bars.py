@@ -67,6 +67,11 @@ def test_oi_snapshot_used_only_after_publication_lag():
     # Snapshot T0 is known at 00:03, i.e. from the bar opening 00:02 (closes 00:03).
     assert out["oi"].tolist() == [1, 1, 2, 2, 2, 2, 2, 3, 3, 3]
 
+    # A snapshot with no value is skipped: bars keep the previous valid one.
+    gap = metrics.copy()
+    gap.loc[1, "oi"] = np.nan
+    assert add_open_interest(bars, gap, publish_lag_s=180)["oi"].tolist()[:7] == [1] * 7
+
     # Changing a future snapshot must not change any earlier bar.
     metrics.loc[2, "oi"] = 999.0
     out2 = add_open_interest(bars, metrics, publish_lag_s=180)

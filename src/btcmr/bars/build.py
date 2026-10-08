@@ -149,7 +149,9 @@ def add_open_interest(
     closes at ts + 1 min, so it may use snapshots with T + lag <= ts + 1 min.
     `oi_snapshot_ts` keeps the snapshot time so staleness can be measured.
     """
-    snaps = metrics[["ts", *OI_COLUMNS]].drop_duplicates("ts").sort_values("ts")
+    # Snapshots without an OI value are skipped: bars keep the last valid snapshot.
+    snaps = metrics.dropna(subset=["oi"])[["ts", *OI_COLUMNS]].drop_duplicates("ts")
+    snaps = snaps.sort_values("ts")
     snaps = snaps.rename(columns={"ts": "oi_snapshot_ts"})
     snaps["known_at"] = snaps["oi_snapshot_ts"] + pd.Timedelta(seconds=publish_lag_s)
     left = bars.assign(bar_close=bars["ts"] + ONE_MIN).sort_values("bar_close")
