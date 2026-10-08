@@ -164,3 +164,50 @@ def test_tests_never_touch_real_sessions_file(tmp_path, monkeypatch):
     monkeypatch.setattr(rec, "SESSIONS_FILE", target)
     rec.log_session("connected", "binance")
     assert target.exists()
+
+
+def test_oi_parsers_use_one_side_oi():
+    from btcmr.live.oi_poller import parse_binance_oi, parse_bybit_oi
+
+    b = parse_binance_oi(
+        {"symbol": "BTCUSDT", "openInterest": "96375.675", "time": 1791458435167}, RECV
+    )
+    assert b["oi"] == 96375.675 and b["exchange"] == "binance"
+    y = parse_bybit_oi(
+        {
+            "time": 1791458435000,
+            "result": {
+                "list": [
+                    {
+                        "symbol": "BTCUSDT",
+                        "openInterest": "57843.446",
+                        "singleOpenInterest": "28921.723",
+                        "markPrice": "82393.4",
+                    }
+                ]
+            },
+        },
+        RECV,
+    )
+    assert y["oi"] == 28921.723  # one side, comparable to Binance
+
+
+def test_oi_live_view(tmp_path):
+    from btcmr.live.oi_poller import parse_binance_oi
+
+    sink = rec.JsonlSink(tmp_path / "live" / "oi")
+    for i in range(3):
+        sink.write(
+            parse_binance_oi(
+                {
+                    "symbol": "BTCUSDT",
+                    "openInterest": str(100 + i),
+                    "time": 1791458435000 + i * 5000,
+                },
+                RECV,
+            )
+        )
+    df = query(
+        "SELECT avg(oi) AS m FROM oi_live", clean_dir=tmp_path / "c", live_dir=tmp_path / "live"
+    )
+    assert df["m"].iloc[0] == 101.0

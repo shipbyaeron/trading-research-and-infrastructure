@@ -1,13 +1,15 @@
-"""Record live liquidations from several exchanges, forever.
+"""Record live liquidations and real-time open interest, forever.
 
-Why record ourselves: historical liquidation data is not free, and every day not recorded
-is lost for good. This process runs in the background 24/7 and builds our own history.
+Why record ourselves: historical liquidation data is not free, historical OI is only 5m
+snapshots published late, and every day not recorded is lost for good. This process runs
+in the background 24/7 and builds our own history.
 
 On disk (one JSON object per line, appended as messages arrive, so a crash loses nothing):
 
     data/live/liquidations/<exchange>/YYYY-MM-DD.jsonl   records (date = UTC receive date)
     data/live/liquidations/<exchange>/YYYY-MM-DD.jsonl.gz  past days, compressed ~10x
     data/live/liquidations/_sessions.jsonl               connect / disconnect / stale events
+    data/live/oi/<exchange>/YYYY-MM-DD.jsonl(.gz)        OI every 5 s (see oi_poller.py)
     data/live/logs/liq_recorder.log                      human-readable log
 
 Gaps: we only know a liquidation did not happen if we were connected at the time.
@@ -42,9 +44,12 @@ from pathlib import Path
 import websockets
 
 from btcmr.live.liq_feeds import Feed, default_feeds, now_utc_iso
+from btcmr.live.oi_poller import poll_oi
 from btcmr.paths import LIVE_DIR, PROJECT_ROOT
 
 LIQ_DIR = LIVE_DIR / "liquidations"
+OI_DIR = LIVE_DIR / "oi"
+RECORDED_DIRS = (LIQ_DIR, OI_DIR)
 SESSIONS_FILE = LIQ_DIR / "_sessions.jsonl"
 LOG_FILE = LIVE_DIR / "logs" / "liq_recorder.log"
 BACKUP_SUBDIR = Path("btcmr-backup")
@@ -136,8 +141,10 @@ async def backup_loop(stop: asyncio.Event) -> None:
     warned = False
     while not stop.is_set():
         try:
-            await asyncio.to_thread(compress_closed_days)
-            n = await asyncio.to_thread(backup)
+            n = 0
+            for d in RECORDED_DIRS:
+                await asyncio.to_thread(compress_closed_days, d)
+                n += await asyncio.to_thread(backup, d)
             if find_google_drive() is None and not warned:
                 log.warning("Google Drive folder not found; backup skipped until it appears")
                 warned = True
@@ -216,9 +223,11 @@ async def run(feeds: list[Feed] | None = None) -> None:
         loop.add_signal_handler(sig, stop.set)
     sink = JsonlSink()
     tasks = [run_feed(f, sink, stop) for f in feeds or default_feeds()]
+    tasks.append(poll_oi(JsonlSink(OI_DIR), stop))
     log.info("liquidation recorder started")
     await asyncio.gather(*tasks, backup_loop(stop))
-    await asyncio.to_thread(backup)  # final backup on shutdown
+    for d in RECORDED_DIRS:  # final backup on shutdown
+        await asyncio.to_thread(backup, d)
     log.info("liquidation recorder stopped")
 
 
@@ -314,6 +323,17 @@ def status() -> None:
             f"({len(btc)} BTCUSDT, ${usd:,.0f}; long={sides['long']} short={sides['short']})"
             f", last at {rows[-1]['recv_ts'] if rows else '-'}"
         )
+    print("Open interest (every 5 s):")
+    for ex_dir in sorted(p for p in OI_DIR.glob("*") if p.is_dir()):
+        files = sorted(ex_dir.glob("????-??-??.jsonl"))
+        if not files:
+            continue
+        rows = [json.loads(line) for line in files[-1].read_text().splitlines()]
+        if rows:
+            print(
+                f"  {ex_dir.name:<8} {files[-1].stem}: {len(rows)} samples, "
+                f"last {rows[-1]['oi']:,.1f} BTC at {rows[-1]['recv_ts']}"
+            )
     if SESSIONS_FILE.exists():
         print("Recent connection events:")
         for line in SESSIONS_FILE.read_text().splitlines()[-8:]:
