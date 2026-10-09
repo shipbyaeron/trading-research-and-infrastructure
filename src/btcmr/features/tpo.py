@@ -256,6 +256,20 @@ def _build(bars: pd.DataFrame, params: dict):
     return dev, profiles
 
 
+def session_rows(bars: pd.DataFrame) -> pd.Series:
+    """TPO row height of each bar's session (D4a), aligned with `bars`."""
+    params = load_params()["tpo"]
+    day = bars["ts"].dt.floor("D")
+    traded = bars["open"].where(bars["volume"] > 0) if "volume" in bars else bars["open"]
+    session_open = (
+        traded.groupby(day).transform("first").fillna(bars["open"].groupby(day).transform("first"))
+    )
+    rows = {
+        o: row_height(o, params["row_pct"], params["row_round_usd"]) for o in session_open.unique()
+    }
+    return session_open.map(rows)
+
+
 def build_tpo(bars: pd.DataFrame) -> tuple[pd.DataFrame, list[SessionProfile]]:
     """Per-bar TPO features and session profiles in one pass (used by location)."""
     params = load_params()["tpo"]
