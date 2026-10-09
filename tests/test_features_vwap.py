@@ -57,9 +57,18 @@ def test_anchor_start_week_is_monday_midnight():
     ]
 
 
+def test_anchor_start_month_is_the_first():
+    ts = pd.Series(pd.to_datetime(["2024-02-29 23:59", "2024-03-01 00:00", "2024-03-15 10:00"]))
+    assert anchor_start(ts, "month").tolist() == [
+        pd.Timestamp("2024-02-01"),
+        pd.Timestamp("2024-03-01"),
+        pd.Timestamp("2024-03-01"),
+    ]
+
+
 def test_unknown_anchor_is_rejected():
     with pytest.raises(ValueError):
-        anchor_start(pd.Series(pd.to_datetime(["2024-01-01"])), "month")
+        anchor_start(pd.Series(pd.to_datetime(["2024-01-01"])), "year")
 
 
 # ---------------------------------------------------------------- vwap_bands values
@@ -168,7 +177,7 @@ def test_input_is_not_modified():
 
 
 @pytest.mark.lookahead
-@pytest.mark.parametrize("anchor", ["session", "week"])
+@pytest.mark.parametrize("anchor", ["session", "week", "month"])
 def test_no_lookahead(anchor):
     assert_no_lookahead(lambda b: vwap_bands(b, anchor), synthetic_bars(days=9))
 

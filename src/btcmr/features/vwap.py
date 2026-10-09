@@ -10,7 +10,7 @@ import pandas as pd
 
 from btcmr.config import load_params
 
-ANCHORS = ("session", "week")
+ANCHORS = ("session", "week", "month")
 
 
 def anchor_start(ts: pd.Series, anchor: str) -> pd.Series:
@@ -18,12 +18,15 @@ def anchor_start(ts: pd.Series, anchor: str) -> pd.Series:
 
     anchor="session": 00:00 UTC of the same day (D1).
     anchor="week":    00:00 UTC of the Monday of the same week (D3).
+    anchor="month":   00:00 UTC of the 1st of the same month (D3, added 2026-10-09).
     """
     if anchor not in ANCHORS:
         raise ValueError(f"anchor must be one of {ANCHORS}, got {anchor!r}")
     day = ts.dt.floor("D")
     if anchor == "session":
         return day
+    if anchor == "month":
+        return day - pd.to_timedelta(day.dt.day - 1, unit="D")
     # dayofweek: Monday = 0 ... Sunday = 6, so stepping back that many days lands on Monday.
     return day - pd.to_timedelta(day.dt.dayofweek, unit="D")
 
@@ -37,7 +40,7 @@ def vwap_bands(
 
     Args:
         bars: 1m bars sorted by ts, with at least ts, volume, quote_volume, price2_volume.
-        anchor: "session" (UTC day) or "week" (Monday 00:00 UTC).
+        anchor: "session" (UTC day), "week" (Monday 00:00 UTC) or "month" (1st, 00:00 UTC).
         multipliers: band multipliers k; None reads vwap.band_multipliers from params.yaml.
 
     Returns:
