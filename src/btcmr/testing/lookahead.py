@@ -80,6 +80,7 @@ def assert_no_lookahead(
     seed: int = 0,
     rtol: float = 1e-9,
     min_history: int = 1,
+    cuts_at: list[str] | None = None,
 ) -> None:
     """Fail loudly if `fn` uses future data. See module docstring for the contract.
 
@@ -91,6 +92,9 @@ def assert_no_lookahead(
         rtol: relative tolerance for float comparison (cumulative sums can differ in the
             last digits when computed on different lengths).
         min_history: earliest cut position, for features that need some warm-up rows.
+        cuts_at: extra cut times (e.g. "2024-01-23 02:00"), always tested on top of the
+            random ones. Use them for moments where a leak would show, such as the middle
+            of a reference window. Random cuts alone can miss them.
     """
     if not bars["ts"].is_monotonic_increasing:
         raise ValueError("bars must be sorted by ts")
@@ -101,7 +105,10 @@ def assert_no_lookahead(
 
     rng = np.random.default_rng(seed)
     last = len(bars) - 2  # need at least one row after the cut
-    cuts = sorted({min_history, last, *rng.integers(min_history, last + 1, size=n_cuts)})
+    cuts = {min_history, last, *rng.integers(min_history, last + 1, size=n_cuts)}
+    for when in cuts_at or []:
+        cuts.add(int(np.searchsorted(bars["ts"].to_numpy(), np.datetime64(pd.Timestamp(when)))))
+    cuts = sorted(c for c in cuts if 0 <= c <= last)
     for i in cuts:
         t = bars["ts"].iloc[i]
         truncated = _as_frame(fn(bars.iloc[: i + 1].copy())).reset_index(drop=True)

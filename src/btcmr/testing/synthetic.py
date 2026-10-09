@@ -50,6 +50,8 @@ def synthetic_bars(days: int = 2, start: str = "2024-01-01", seed: int = 0) -> p
             "liq_short_usd": rng.exponential(5_000, n) * (log_ret > 0.0015),
         }
     )
+    # OI snapshots every 5 minutes, each known 3 minutes after its timestamp
+    bars["oi_snapshot_ts"] = (bars["ts"] - pd.Timedelta(minutes=3)).dt.floor("5min")
     bars["cvd"] = bars["delta"].cumsum()
     bars["spot_cvd"] = bars["spot_delta"].cumsum()
     return bars

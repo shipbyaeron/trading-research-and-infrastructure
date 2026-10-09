@@ -168,4 +168,16 @@ def test_composite_uses_previous_weekdays_on_todays_grid():
 
 @pytest.mark.lookahead
 def test_no_lookahead():
-    assert_no_lookahead(tpo_features, synthetic_bars(days=13, seed=5), n_cuts=8)
+    # 2024-01-01 is a Monday: comp10 exists from Jan 13. Cut inside Jan 15-16 so a
+    # composite that wrongly included the current session would show. Guard: the tested
+    # region really has composite values.
+    bars = synthetic_bars(days=16, start="2024-01-01", seed=5)
+    tested = tpo_features(bars)[bars["ts"] >= "2024-01-15"]
+    assert tested[["prev_vah", "comp5_vah", "comp10_vah"]].notna().all().all()
+    assert_no_lookahead(
+        tpo_features,
+        bars,
+        n_cuts=4,
+        min_history=1440 * 13,
+        cuts_at=["2024-01-15 00:30", "2024-01-15 06:00", "2024-01-16 13:00"],
+    )
