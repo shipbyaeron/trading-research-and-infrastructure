@@ -28,6 +28,9 @@ def test_row_height_scales_with_price():
     assert row_height(83_333, 0.0006, 1) == 50
     assert row_height(16_000, 0.0006, 1) == 10
     assert row_height(1_000, 0.0006, 1) == 1  # never below one unit
+    assert row_height(4_166.7, 0.0006, 1) == 3  # 2.50002 -> 3
+    assert row_height(25_000, 0.0006, 1) == 15
+    assert row_height(4_250, 0.0006, 1) == 3  # exactly 2.55 -> 3; a half rounds up
 
 
 def test_counts_one_tpo_per_block_per_row():

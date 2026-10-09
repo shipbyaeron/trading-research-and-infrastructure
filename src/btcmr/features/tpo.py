@@ -28,8 +28,11 @@ from btcmr.config import load_params
 
 
 def row_height(session_open: float, row_pct: float, round_usd: float) -> float:
-    """D4a: row = row_pct x session open, rounded to round_usd, at least one round_usd."""
-    return max(round_usd, round(row_pct * session_open / round_usd) * round_usd)
+    """D4a: row = row_pct x session open, rounded to round_usd, at least one round_usd.
+
+    Halves round up (Python's round() would send 2.5 to 2).
+    """
+    return max(round_usd, np.floor(row_pct * session_open / round_usd + 0.5) * round_usd)
 
 
 def price_to_row(price, row: float):
@@ -253,6 +256,13 @@ def _build(bars: pd.DataFrame, params: dict):
     return dev, profiles
 
 
+def build_tpo(bars: pd.DataFrame) -> tuple[pd.DataFrame, list[SessionProfile]]:
+    """Per-bar TPO features and session profiles in one pass (used by location)."""
+    params = load_params()["tpo"]
+    dev, profiles = _build(bars, params)
+    return _assemble(bars, dev, profiles, params), profiles
+
+
 def session_profiles(bars: pd.DataFrame) -> list[SessionProfile]:
     """Completed profile of every session in `bars` (the last one may be incomplete if the
     bars stop mid-session; callers decide which sessions count as completed)."""
@@ -275,8 +285,10 @@ def tpo_features(bars: pd.DataFrame) -> pd.DataFrame:
     tpo.composite_sessions. Previous and composite levels are NaN until enough earlier
     sessions are present in `bars`.
     """
-    params = load_params()["tpo"]
-    dev, profiles = _build(bars, params)
+    return build_tpo(bars)[0]
+
+
+def _assemble(bars, dev, profiles, params) -> pd.DataFrame:
     out = pd.DataFrame(dev, columns=["dev_poc", "dev_vah", "dev_val"], index=bars.index)
 
     session_cols = ["tpo_row", "prev_poc", "prev_vah", "prev_val"]
