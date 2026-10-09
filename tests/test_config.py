@@ -21,3 +21,14 @@ def test_non_mapping_file_is_rejected(tmp_path):
 def test_missing_file_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_params(tmp_path / "nope.yaml")
+
+
+def test_params_override_is_temporary_and_deep():
+    from btcmr.config import params_override
+
+    before = load_params()
+    with params_override({"delta": {"heavy_pct": 0.05}}):
+        inside = load_params()
+        assert inside["delta"]["heavy_pct"] == 0.05
+        assert inside["delta"]["confirm_bars"] == before["delta"]["confirm_bars"]  # untouched
+    assert load_params()["delta"]["heavy_pct"] == before["delta"]["heavy_pct"]
