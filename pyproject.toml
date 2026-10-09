@@ -19,6 +19,7 @@ dependencies = [
 btcmr-data = "btcmr.data.cli:main"
 btcmr-liq = "btcmr.live.liq_recorder:main"
 btcmr-bars = "btcmr.bars.pipeline:main"
+btcmr-study = "btcmr.research.event_study:main"
 
 [dependency-groups]
 dev = [
