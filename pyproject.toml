@@ -21,6 +21,8 @@ btcmr-liq = "btcmr.live.liq_recorder:main"
 btcmr-bars = "btcmr.bars.pipeline:main"
 btcmr-study = "btcmr.research.event_study:main"
 btcmr-report = "btcmr.live.regime_report:main"
+btcmr-telegram = "btcmr.live.telegram:main"
+btcmr-desk = "btcmr.live.desk:main"
 
 [dependency-groups]
 dev = [
