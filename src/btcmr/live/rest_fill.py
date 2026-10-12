@@ -50,7 +50,11 @@ def _open_interest(client: httpx.Client, symbol: str, start: pd.Timestamp,
         rows += page
         t = int(page[-1]["timestamp"]) + 300_000
     df = pd.DataFrame(rows)
-    out = pd.DataFrame({"ts": pd.to_datetime(df["timestamp"].astype("int64"), unit="ms"),
+    # The REST history labels each value 5 minutes LATER than the official metrics files
+    # (REST 12:10 == metrics 12:05, checked 2026-10-12). Relabel to the files' convention
+    # so live OI reads line up with research.
+    stamp = pd.to_datetime(df["timestamp"].astype("int64"), unit="ms") - pd.Timedelta(minutes=5)
+    out = pd.DataFrame({"ts": stamp,
                         "oi": df["sumOpenInterest"].astype(float),
                         "oi_value": df["sumOpenInterestValue"].astype(float)})  # fmt: skip
     out["ts"] = out["ts"].astype("datetime64[us]")
