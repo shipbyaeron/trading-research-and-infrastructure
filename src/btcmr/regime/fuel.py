@@ -92,7 +92,9 @@ def oi_build(oi: pd.Series, bars: pd.DataFrame, at: pd.Timestamp, adr14: float) 
     Strong = its size in the top (1 - build_strong_pct) of the same statistic taken at the
     previous build_ref_days daily opens. Side: price over the build window down by at least
     build_min_price_adr x ADR14 -> longs opened into the fall are trapped (fuel for a flush
-    down); up by as much -> shorts trapped (fuel for a squeeze); otherwise flat.
+    down); up by as much -> shorts trapped (fuel for a squeeze); otherwise flat. A trapped
+    side whose price is already back through the build's VWAP is "freed" (long_freed /
+    short_freed): the new positions are no longer underwater.
     """
     p = load_params()["fuel"]
     window = pd.Timedelta(hours=p["build_window_h"])
@@ -121,6 +123,12 @@ def oi_build(oi: pd.Series, bars: pd.DataFrame, at: pd.Timestamp, adr14: float) 
     if strong:
         lim = p["build_min_price_adr"] * adr14
         side = "long" if move <= -lim else "short" if move >= lim else "flat"
+        # owner 2026-10-15: price already back through the build's VWAP = the new positions
+        # are no longer underwater, nobody is trapped any more
+        if side == "long" and now >= vwap:
+            side = "long_freed"
+        elif side == "short" and now <= vwap:
+            side = "short_freed"
     return {"ok": True, "pct": pct, "rank": rank_, "t0": t0, "t1": t1,
             "oi0": float(oi[t0]), "oi1": float(oi[t1]), "p0": p0, "p1": p1,
             "price_pct": p1 / p0 - 1, "vwap": vwap, "now": now, "strong": strong,

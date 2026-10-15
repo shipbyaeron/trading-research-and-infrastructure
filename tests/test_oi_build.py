@@ -49,3 +49,17 @@ def test_known_at_respects_the_publish_lag():
     idx = pd.date_range("2026-10-15 00:00", periods=3, freq="5min")
     s = pd.Series([1, 2, 3.0], index=idx)
     assert list(ov.known_at(s, pd.Timestamp("2026-10-15 00:08"))) == [1, 2]  # 00:05 + 3 min
+
+
+def test_oi_build_long_freed_when_price_is_back_above_the_build():
+    at = pd.Timestamp("2026-10-15")
+    idx = pd.date_range(at - pd.Timedelta(days=62), at - pd.Timedelta(minutes=5), freq="5min")
+    oi = pd.Series(100.0, index=idx) + np.sin(np.arange(len(idx)) / 50)
+    build = (idx >= at - pd.Timedelta(hours=8)) & (idx < at - pd.Timedelta(hours=2))
+    oi[build] = np.linspace(99, 106, build.sum())
+    oi[idx >= at - pd.Timedelta(hours=2)] = 106
+    minutes = 2 * 1440
+    fall = np.linspace(83000, 81500, 360)  # 6h fall during the build
+    prices = np.r_[np.full(minutes - 480, 83000.0), fall, np.linspace(81500, 83500, 120)]
+    b = oi_build(oi, _bars(prices, at - pd.Timedelta(days=2)), at, adr14=2500)
+    assert b["strong"] and b["side"] == "long_freed" and b["now"] > b["vwap"]
