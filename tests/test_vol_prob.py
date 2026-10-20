@@ -1,0 +1,71 @@
+"""Volatile-day probability: DVOL time labelling, forecast log, push of outcomes."""
+
+import json
+
+import pandas as pd
+
+import btcmr.live.forecast_log as fl
+import btcmr.live.tradevault_sync as sync
+from btcmr.live import dvol
+from btcmr.regime import vol_prob
+
+
+def test_dvol_value_is_known_only_after_its_candle_closes():
+    # candle opening 03:00 (close known at 04:00) must not be visible at 03:30
+    s = pd.Series({pd.Timestamp("2026-10-20 03:00"): 40.0, pd.Timestamp("2026-10-20 04:00"): 50.0})
+    assert dvol.known_at(s, pd.Timestamp("2026-10-20 03:30")) == 40.0
+    assert dvol.known_at(s, pd.Timestamp("2026-10-20 04:00")) == 50.0
+    assert dvol.known_at(s, pd.Timestamp("2026-10-20 02:00")) != dvol.known_at(
+        s, pd.Timestamp("2026-10-20 02:00")
+    )
+
+
+def test_logit_predict_matches_the_fit_form():
+    model = {
+        "cols": ["a"],
+        "mean": {"a": 1.0},
+        "sd": {"a": 2.0},
+        "params": {"const": 0.0, "a": 2.0},
+    }
+    p = vol_prob._logit_predict(model, {"a": 3.0})[0]  # z = 2 * (3 - 1) / 2 = 2
+    assert abs(p - 1 / (1 + pow(2.718281828, -2))) < 1e-6
+
+
+def test_forecast_log_keeps_the_first_and_only_today(tmp_path, monkeypatch):
+    monkeypatch.setattr(vol_prob, "load_model", lambda: {"fitted_at": "2026-10-20T05:00:00"})
+    db = tmp_path / "f.db"
+    day, now = pd.Timestamp("2026-10-20"), pd.Timestamp("2026-10-20 00:05")
+    assert fl.record(day, "morning", 0.31, {"x1": 0.1}, db, now)
+    assert not fl.record(day, "morning", 0.99, {}, db, now)  # first one kept
+    assert not fl.record(pd.Timestamp("2026-10-19"), "morning", 0.5, {}, db, now)  # not today
+    sessions = pd.DataFrame({"volatile": [1.0]}, index=[day])
+    assert fl.fill_outcomes(sessions, db) == 1
+    with fl.closing(fl.connect(db)) as c:
+        assert [tuple(r) for r in c.execute("SELECT p, outcome FROM forecasts")] == [(0.31, 1.0)]
+
+
+class FakeClient:
+    def __init__(self):
+        self.bodies = []
+
+    def post(self, url, headers, content):
+        self.bodies.append(json.loads(content))
+
+        class R:
+            status_code, text = 201, ""
+
+        return R()
+
+
+def test_push_forecasts_sends_forecast_then_outcome_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(vol_prob, "load_model", lambda: {"fitted_at": "x"})
+    monkeypatch.setattr(sync, "_config", lambda: ("https://x.supabase.co", "anon"))
+    db = tmp_path / "f.db"
+    day = pd.Timestamp("2026-10-20")
+    fl.record(day, "morning", 0.31, {}, db, pd.Timestamp("2026-10-20 00:05"))
+    c = FakeClient()
+    assert sync.push_forecasts(db, c) == 1
+    fl.fill_outcomes(pd.DataFrame({"volatile": [0.0]}, index=[day]), db)
+    assert sync.push_forecasts(db, c) == 1
+    assert sync.push_forecasts(db, c) == 0
+    assert [(b["kind"], b["p"]) for b in c.bodies] == [("morning", 0.31), ("outcome", 0.0)]
