@@ -69,3 +69,12 @@ def test_push_forecasts_sends_forecast_then_outcome_once(tmp_path, monkeypatch):
     assert sync.push_forecasts(db, c) == 1
     assert sync.push_forecasts(db, c) == 0
     assert [(b["kind"], b["p"]) for b in c.bodies] == [("morning", 0.31), ("outcome", 0.0)]
+
+
+def test_provisional_forecast_is_logged_the_evening_before(tmp_path, monkeypatch):
+    monkeypatch.setattr(vol_prob, "load_model", lambda: {"fitted_at": "x"})
+    db = tmp_path / "f.db"
+    evening = pd.Timestamp("2026-10-19 22:45")
+    assert fl.record(pd.Timestamp("2026-10-20"), "pre", 0.36, {}, db, evening)
+    assert not fl.record(pd.Timestamp("2026-10-21"), "pre", 0.36, {}, db, evening)  # 2 days out
+    assert not fl.record(pd.Timestamp("2026-10-20"), "morning", 0.36, {}, db, evening)  # not yet

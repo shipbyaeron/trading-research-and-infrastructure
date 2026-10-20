@@ -170,6 +170,48 @@ def needs_refit(model: dict | None) -> bool:
 # ---------------------------------------------------------------- live
 
 
+def provisional_prob(bars: pd.DataFrame, now: pd.Timestamp, model: dict | None = None) -> dict:
+    """Provisional morning probability for the NEXT session, made before it opens (owner
+    2026-10-20: wanted by 05:50 VN; the official one stays at 07:05 VN).
+
+    Approximations, against the official inputs at 00:00 UTC: the current UTC day is not
+    over, so its RV is its RV so far scaled to 24 hours; DVOL is the latest hourly value
+    known now; the open is the last price; ADR14 is the current session's (the next one
+    would add today's range, not known yet). Uses only bars before `now`.
+    """
+    model = model or load_model()
+    if model is None:
+        return {"ok": False}
+    day = now.floor("D") + pd.Timedelta(days=1)  # the session being forecast
+    past = bars[bars["ts"] < now]
+    sessions = session_table(past)
+    adr = adr_by_session(sessions)
+    r2 = _rv_5m(past)
+    rv = r2.groupby(r2.index.floor("D")).sum(min_count=1).reindex(sessions.index)
+    today = now.floor("D")
+    hours = (now - today) / pd.Timedelta(hours=1)
+    if today not in rv.index or hours < 12:
+        return {"ok": False}
+    rv.loc[today] = rv.loc[today] * 24 / hours  # the day so far, scaled to 24 hours
+    wk = rv[sessions["is_weekday"]]
+    base = wk.tail(14).mean() if len(wk) >= 14 else np.nan
+    dv_h = dvol_api.hourly(now - pd.Timedelta(days=4), now)
+    dv_now = dvol_api.known_at(dv_h, now)
+    dv_ago = dvol_api.known_at(dv_h, now - pd.Timedelta(days=3))
+    adr14 = float(adr.loc[today, "adr14"])
+    x = {
+        "x1": float(np.log(rv.loc[today] / base)),
+        "x2": float(np.log(rv.tail(7).mean() / base)),
+        "x3": float(np.log(rv.tail(30).mean() / base)) if len(rv.dropna()) >= 30 else np.nan,
+        "d1": float(np.log(dv_now / 100 / np.sqrt(365) * float(past["close"].iloc[-1]) / adr14)),
+        "d2": float(np.log(dv_now / dv_ago)),
+    }
+    if any(not np.isfinite(v) for v in x.values()):
+        return {"ok": False}
+    return {"ok": True, "day": day, "p": float(_logit_predict(model["morning"], x)[0]),
+            "inputs": x}  # fmt: skip
+
+
 def morning_prob(bars: pd.DataFrame, day: pd.Timestamp, model: dict | None = None) -> dict:
     """Morning probability for `day` from bars before its 00:00 (and DVOL then)."""
     model = model or load_model()
