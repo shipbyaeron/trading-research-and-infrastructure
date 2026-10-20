@@ -77,8 +77,12 @@ def main() -> None:
         df["u_raw"] = i["range_so_far"] / reg.loc[x.index, "adr14"]
         df["u"] = np.log(df["u_raw"])
         df["r"] = np.log(i["rv_so_far"] * 24 / h / base.reindex(x.index))
-        df["v"] = np.log(dv.reindex(x.index + pd.Timedelta(hours=h)).to_numpy()
-                         / dv.reindex(x.index).to_numpy())  # fmt: skip
+        # Deribit labels an hourly candle by its OPEN time and gives its close: the value
+        # known at time T is the close of the candle opening at T - 1h (fixed 2026-10-20:
+        # the first run read T + 1h, one hour of lookahead).
+        hour = pd.Timedelta(hours=1)
+        df["v"] = np.log(dv.reindex(x.index + pd.Timedelta(hours=h) - hour).to_numpy()
+                         / dv.reindex(x.index - hour).to_numpy())  # fmt: skip
         df = df.dropna(subset=["prior", "u", "r", "v"])
         p = vm.loyo(df, ["prior", "u", "r", "v"])
         # benchmark: current nowcast bins, share volatile per bin from the other years
