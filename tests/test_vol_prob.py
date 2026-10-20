@@ -65,10 +65,18 @@ def test_push_forecasts_sends_forecast_then_outcome_once(tmp_path, monkeypatch):
     fl.record(day, "morning", 0.31, {}, db, pd.Timestamp("2026-10-20 00:05"))
     c = FakeClient()
     assert sync.push_forecasts(db, c) == 1
-    fl.fill_outcomes(pd.DataFrame({"volatile": [0.0]}, index=[day]), db)
+    fl.record(day, "h3", 0.4, {}, db, pd.Timestamp("2026-10-20 03:01"))
     assert sync.push_forecasts(db, c) == 1
+    sessions = pd.DataFrame({"volatile": [0.0], "range": [1500.0], "adr14": [2000.0]}, index=[day])
+    fl.fill_outcomes(sessions, db)
+    assert sync.push_forecasts(db, c) == 1  # one outcome row per day, not per forecast
     assert sync.push_forecasts(db, c) == 0
-    assert [(b["kind"], b["p"]) for b in c.bodies] == [("morning", 0.31), ("outcome", 0.0)]
+    assert [(b["kind"], b["p"]) for b in c.bodies] == [
+        ("morning", 0.31),
+        ("h3", 0.4),
+        ("outcome", 0.0),
+    ]
+    assert c.bodies[-1]["inputs"] == {"usage": 0.75}
 
 
 def test_provisional_forecast_is_logged_the_evening_before(tmp_path, monkeypatch):
