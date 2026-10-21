@@ -31,25 +31,27 @@ from btcmr.live import dvol as dvol_api
 from btcmr.paths import DATA_DIR
 
 MODEL_FILE = DATA_DIR / "research" / "vol_prob_model.json"
-CHECKPOINTS = [3, 5, 7]
+CHECKPOINTS = [4, 7, 10, 13]  # UTC: 11:00, 14:00, 17:00, 20:00 VN (owner 2026-10-21)
 MORNING = ["x1", "x2", "x3", "d1", "d2"]
 UPDATE = ["prior", "u", "r", "v"]
 REFIT_DAYS = 91
-# Research calibration (research_log 2026-10-20): weekdays 2022-01-31 .. 2026-10-16, each
+# Research calibration (research_log 2026-10-21): weekdays 2022-01-31 .. 2026-10-19, each
 # year scored by a model fit on the other years; "pre" rebuilt as made live. bins[i] =
 # [days, share volatile] for P in CAL_EDGES[i] .. CAL_EDGES[i + 1]. Same table as TradeVault.
 CAL_EDGES = [0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1]
 CALIBRATION = {
-    "pre": [[129, 0.178], [216, 0.301], [339, 0.339], [279, 0.434], [160, 0.494], [67, 0.687],
-            [23, 0.739], [17, 0.882]],
-    "morning": [[125, 0.144], [209, 0.321], [347, 0.354], [280, 0.411], [171, 0.52],
-                [65, 0.615], [22, 0.818], [11, 1.0]],
-    "h3": [[200, 0.2], [234, 0.248], [278, 0.349], [195, 0.369], [122, 0.508], [109, 0.651],
-           [53, 0.83], [39, 0.949]],
-    "h5": [[246, 0.163], [242, 0.285], [208, 0.312], [196, 0.383], [121, 0.504], [93, 0.656],
-           [67, 0.851], [57, 0.93]],
-    "h7": [[276, 0.167], [214, 0.29], [218, 0.298], [166, 0.367], [126, 0.508], [97, 0.619],
-           [64, 0.859], [69, 0.986]],
+    "pre": [[129, 0.178], [217, 0.3], [340, 0.338], [281, 0.434],
+            [157, 0.497], [67, 0.687], [23, 0.739], [17, 0.882]],
+    "morning": [[125, 0.144], [210, 0.319], [347, 0.354], [281, 0.409],
+            [172, 0.523], [63, 0.619], [22, 0.818], [11, 1.0]],
+    "h4": [[216, 0.199], [250, 0.236], [246, 0.337], [187, 0.39],
+            [130, 0.515], [99, 0.646], [54, 0.852], [49, 0.939]],
+    "h7": [[276, 0.167], [216, 0.292], [217, 0.295], [166, 0.367],
+            [126, 0.508], [97, 0.619], [64, 0.859], [69, 0.986]],
+    "h10": [[292, 0.195], [216, 0.25], [198, 0.242], [161, 0.41],
+            [127, 0.528], [97, 0.619], [61, 0.852], [79, 0.975]],
+    "h13": [[357, 0.176], [178, 0.174], [161, 0.292], [142, 0.394],
+            [118, 0.525], [102, 0.637], [63, 0.762], [110, 0.991]],
 }  # fmt: skip
 
 
@@ -194,6 +196,8 @@ def load_model() -> dict | None:
 
 def needs_refit(model: dict | None) -> bool:
     if model is None:
+        return True
+    if set(model["updates"]) != {str(h) for h in CHECKPOINTS}:  # checkpoints changed
         return True
     age = datetime.now(UTC) - datetime.fromisoformat(model["fitted_at"])
     return age.days >= REFIT_DAYS
