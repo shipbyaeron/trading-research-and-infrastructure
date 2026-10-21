@@ -86,3 +86,18 @@ def test_provisional_forecast_is_logged_the_evening_before(tmp_path, monkeypatch
     assert fl.record(pd.Timestamp("2026-10-20"), "pre", 0.36, {}, db, evening)
     assert not fl.record(pd.Timestamp("2026-10-21"), "pre", 0.36, {}, db, evening)  # 2 days out
     assert not fl.record(pd.Timestamp("2026-10-20"), "morning", 0.36, {}, db, evening)  # not yet
+
+
+def test_call_accuracy_reads_the_bin_and_the_call_side():
+    q = vol_prob.call_accuracy(0.37, "morning")  # quiet call, bin 30-40%: 1 - 0.354
+    assert (q["lo"], q["hi"], q["n"]) == (0.3, 0.4, 347) and abs(q["right"] - 0.646) < 1e-9
+    v = vol_prob.call_accuracy(0.75, "h7")  # volatile call, bin 70-80%
+    assert v["right"] == 0.859 and v["n"] == 64
+    assert vol_prob.call_accuracy(0.0, "pre")["lo"] == 0
+    assert vol_prob.call_accuracy(1.0, "pre")["hi"] == 1
+
+
+def test_regime_split_sums_to_one():
+    s = vol_prob.regime_split(0.45, {"trend_share_volatile": 0.341, "trend_share_quiet": 0.136})
+    assert abs(sum(s.values()) - 1) < 1e-12
+    assert abs(s["Volatile Trend"] - 0.45 * 0.341) < 1e-12

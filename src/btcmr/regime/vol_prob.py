@@ -35,6 +35,38 @@ CHECKPOINTS = [3, 5, 7]
 MORNING = ["x1", "x2", "x3", "d1", "d2"]
 UPDATE = ["prior", "u", "r", "v"]
 REFIT_DAYS = 91
+# Research calibration (research_log 2026-10-20): weekdays 2022-01-31 .. 2026-10-16, each
+# year scored by a model fit on the other years; "pre" rebuilt as made live. bins[i] =
+# [days, share volatile] for P in CAL_EDGES[i] .. CAL_EDGES[i + 1]. Same table as TradeVault.
+CAL_EDGES = [0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1]
+CALIBRATION = {
+    "pre": [[129, 0.178], [216, 0.301], [339, 0.339], [279, 0.434], [160, 0.494], [67, 0.687],
+            [23, 0.739], [17, 0.882]],
+    "morning": [[125, 0.144], [209, 0.321], [347, 0.354], [280, 0.411], [171, 0.52],
+                [65, 0.615], [22, 0.818], [11, 1.0]],
+    "h3": [[200, 0.2], [234, 0.248], [278, 0.349], [195, 0.369], [122, 0.508], [109, 0.651],
+           [53, 0.83], [39, 0.949]],
+    "h5": [[246, 0.163], [242, 0.285], [208, 0.312], [196, 0.383], [121, 0.504], [93, 0.656],
+           [67, 0.851], [57, 0.93]],
+    "h7": [[276, 0.167], [214, 0.29], [218, 0.298], [166, 0.367], [126, 0.508], [97, 0.619],
+           [64, 0.859], [69, 0.986]],
+}  # fmt: skip
+
+
+def call_accuracy(p: float, kind: str) -> dict:
+    """How often the call this P makes (volatile if P >= 0.5, else quiet) was right in the
+    research data, at checkpoint `kind`, among days with P in the same bin."""
+    i = next(j for j in range(len(CAL_EDGES) - 1) if p <= CAL_EDGES[j + 1] or j == 7)
+    n, share = CALIBRATION[kind][i]
+    return {"right": share if p >= 0.5 else 1 - share, "n": n,
+            "lo": CAL_EDGES[i], "hi": CAL_EDGES[i + 1]}  # fmt: skip
+
+
+def regime_split(p: float, params: dict) -> dict:
+    """The four regimes from P(volatile): structure stays its base rate in each class."""
+    tv, tq = params["trend_share_volatile"], params["trend_share_quiet"]
+    return {"Volatile Chop": p * (1 - tv), "Volatile Trend": p * tv,
+            "Quiet Range": (1 - p) * (1 - tq), "Quiet Trend": (1 - p) * tq}  # fmt: skip
 
 
 # ---------------------------------------------------------------- inputs
