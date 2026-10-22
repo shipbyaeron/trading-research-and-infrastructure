@@ -95,9 +95,3 @@ def test_call_accuracy_reads_the_bin_and_the_call_side():
     assert v["right"] == 0.859 and v["n"] == 64
     assert vol_prob.call_accuracy(0.0, "pre")["lo"] == 0
     assert vol_prob.call_accuracy(1.0, "pre")["hi"] == 1
-
-
-def test_regime_split_sums_to_one():
-    s = vol_prob.regime_split(0.45, {"trend_share_volatile": 0.341, "trend_share_quiet": 0.136})
-    assert abs(sum(s.values()) - 1) < 1e-12
-    assert abs(s["Volatile Trend"] - 0.45 * 0.341) < 1e-12

@@ -64,13 +64,6 @@ def call_accuracy(p: float, kind: str) -> dict:
             "lo": CAL_EDGES[i], "hi": CAL_EDGES[i + 1]}  # fmt: skip
 
 
-def regime_split(p: float, params: dict) -> dict:
-    """The four regimes from P(volatile): structure stays its base rate in each class."""
-    tv, tq = params["trend_share_volatile"], params["trend_share_quiet"]
-    return {"Volatile Chop": p * (1 - tv), "Volatile Trend": p * tv,
-            "Quiet Range": (1 - p) * (1 - tq), "Quiet Trend": (1 - p) * tq}  # fmt: skip
-
-
 # ---------------------------------------------------------------- inputs
 
 
