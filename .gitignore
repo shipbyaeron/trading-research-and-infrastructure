@@ -1,6 +1,6 @@
 # Data never goes in git (large, reproducible from downloaders)
-data/
-!data/.gitkeep
+/data/
+!/data/.gitkeep
 
 # Python
 __pycache__/
