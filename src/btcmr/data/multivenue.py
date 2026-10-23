@@ -135,6 +135,12 @@ def bybit_oi(start: date, end: date, client: httpx.Client) -> int:
     df["oi_btc"] = df["openInterest"].astype(float)
     df = df[["ts", "oi_btc"]].drop_duplicates("ts").sort_values("ts")
     df = df[df["ts"] >= pd.Timestamp(start)]
+    if path.exists():  # merge: a short top-up never truncates the stored history
+        df = (
+            pd.concat([pd.read_parquet(path), df])
+            .drop_duplicates("ts", keep="last")
+            .sort_values("ts")
+        )
     df.to_parquet(path)
     return len(df)
 
@@ -156,6 +162,54 @@ def run(start: date, end: date, workers: int = 4) -> None:
                 print(f"{k}/{len(jobs)}", done, flush=True)
     print("trades/depth done", done, flush=True)
     print("bybit OI rows", bybit_oi(start, end, client), flush=True)
+
+
+LIVE_FLOW = DATA_DIR / "live" / "flow"  # minute rows written by btcmr.live.flow_recorder
+
+
+def venue_minutes(source: str, start: pd.Timestamp | None = None,
+                  end: pd.Timestamp | None = None) -> pd.DataFrame:  # fmt: skip
+    """Minute buy / sell flow of one source (bybit_perp, bybit_spot, okx_perp, okx_spot),
+    indexed by minute (UTC): the daily archive files where they exist, the live recorder's
+    rows for the minutes the archive does not cover yet (today, yesterday before the files
+    are published). The same rows feed research and the live desk."""
+    cols = ["minute", "buy_btc", "sell_btc"]
+    parts = []
+    for f in sorted((OUT / source).glob("*.parquet")):
+        d = pd.Timestamp(f.stem)
+        if (start is None or d >= start.floor("D") - pd.Timedelta(days=1)) and (
+            end is None or d <= end
+        ):
+            parts.append(pd.read_parquet(f, columns=cols))
+    hist = pd.concat(parts) if parts else pd.DataFrame(columns=cols)
+    live_parts = [pd.read_csv(f, usecols=cols, parse_dates=["minute"])
+                  for f in sorted((LIVE_FLOW / source).glob("*.csv"))
+                  if (start is None or pd.Timestamp(f.stem) >= start.floor("D")) and
+                  (end is None or pd.Timestamp(f.stem) <= end)]  # fmt: skip
+    if live_parts:
+        live = pd.concat(live_parts)
+        last = hist["minute"].max() if len(hist) else pd.Timestamp("1970-01-01")
+        hist = pd.concat([hist, live[live["minute"] > last]])
+    df = hist.drop_duplicates("minute").set_index("minute").sort_index()
+    if start is not None:
+        df = df[df.index >= start]
+    if end is not None:
+        df = df[df.index < end]
+    return df
+
+
+def bybit_oi_series() -> pd.Series:
+    """Bybit OI (BTC) at 5m: the downloaded history plus the desk's live REST store."""
+    from btcmr.live import oi_venues  # local: the live package imports data modules
+
+    p = OUT / "bybit_oi" / "oi_5m.parquet"
+    hist = pd.read_parquet(p).set_index("ts")["oi_btc"] if p.exists() else pd.Series(dtype=float)
+    live = oi_venues.read_store("bybit")
+    # the live store halves Bybit's figure (oi_venues.fetch_bybit); the history does not:
+    # undo the halving so both are on the history's scale (research used it)
+    live = live.set_index("ts")["oi"].astype(float) * 2 if len(live) else pd.Series(dtype=float)
+    s = pd.concat([hist, live[live.index > (hist.index.max() if len(hist) else live.index.min())]])
+    return s[~s.index.duplicated()].sort_index()
 
 
 if __name__ == "__main__":
