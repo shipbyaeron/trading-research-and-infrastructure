@@ -106,16 +106,17 @@ def test_structure_rows_get_their_own_outcome_and_push(tmp_path, monkeypatch):
     db, day, now = tmp_path / "f.db", pd.Timestamp("2026-10-20"), pd.Timestamp("2026-10-20 00:05")
     fl.record(day, "morning", 0.3, {}, db, now)
     fl.record(day, "s_morning", 0.4, {"top": "down"}, db, now)
+    fl.record(day, "r_morning", 0.3, {"top": "VT"}, db, now)
+    ahead = pd.Timestamp("2026-10-20 22:45")  # 05:45 VN: provisional rows for the next day
+    assert fl.record(day + pd.Timedelta(days=1), "r_pre", 0.3, {}, db, ahead)
     sessions = pd.DataFrame({"volatile": [1.0], "range": [2000.0], "adr14": [1000.0]}, index=[day])
-    assert fl.fill_outcomes(sessions, db, structure=pd.Series({day: "down"})) == 2
+    assert fl.fill_outcomes(sessions, db, structure=pd.Series({day: "down"})) == 3
     with fl.closing(fl.connect(db)) as c:
-        got = {
-            r["kind"]: (r["outcome"], r["model_fitted_at"])
-            for r in c.execute("SELECT * FROM forecasts")
-        }
-    assert got == {"morning": (1.0, "v"), "s_morning": (-1.0, "s")}
+        rows = c.execute("SELECT * FROM forecasts WHERE day = '2026-10-20'")
+        got = {r["kind"]: (r["outcome"], r["model_fitted_at"]) for r in rows}
+    assert got == {"morning": (1.0, "v"), "s_morning": (-1.0, "s"), "r_morning": (3.0, "s")}
     c = FakeClient()
     sync.push_forecasts(db, c)
     kinds = {(b["kind"], b["p"]) for b in c.bodies}
-    assert ("outcome", 1.0) in kinds and ("s_outcome", -1.0) in kinds
+    assert {("outcome", 1.0), ("s_outcome", -1.0), ("r_outcome", 3.0)} <= kinds  # VT = 3
     assert sync.push_forecasts(db, c) == 0
