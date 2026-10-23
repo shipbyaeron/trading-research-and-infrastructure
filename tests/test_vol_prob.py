@@ -95,3 +95,27 @@ def test_call_accuracy_reads_the_bin_and_the_call_side():
     assert v["right"] == 0.859 and v["n"] == 64
     assert vol_prob.call_accuracy(0.0, "pre")["lo"] == 0
     assert vol_prob.call_accuracy(1.0, "pre")["hi"] == 1
+
+
+def test_structure_rows_get_their_own_outcome_and_push(tmp_path, monkeypatch):
+    from btcmr.regime import structure_prob
+
+    monkeypatch.setattr(vol_prob, "load_model", lambda: {"fitted_at": "v"})
+    monkeypatch.setattr(structure_prob, "load_model", lambda: {"fitted_at": "s"})
+    monkeypatch.setattr(sync, "_config", lambda: ("https://x.supabase.co", "anon"))
+    db, day, now = tmp_path / "f.db", pd.Timestamp("2026-10-20"), pd.Timestamp("2026-10-20 00:05")
+    fl.record(day, "morning", 0.3, {}, db, now)
+    fl.record(day, "s_morning", 0.4, {"top": "down"}, db, now)
+    sessions = pd.DataFrame({"volatile": [1.0], "range": [2000.0], "adr14": [1000.0]}, index=[day])
+    assert fl.fill_outcomes(sessions, db, structure=pd.Series({day: "down"})) == 2
+    with fl.closing(fl.connect(db)) as c:
+        got = {
+            r["kind"]: (r["outcome"], r["model_fitted_at"])
+            for r in c.execute("SELECT * FROM forecasts")
+        }
+    assert got == {"morning": (1.0, "v"), "s_morning": (-1.0, "s")}
+    c = FakeClient()
+    sync.push_forecasts(db, c)
+    kinds = {(b["kind"], b["p"]) for b in c.bodies}
+    assert ("outcome", 1.0) in kinds and ("s_outcome", -1.0) in kinds
+    assert sync.push_forecasts(db, c) == 0
