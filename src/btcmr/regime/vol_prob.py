@@ -14,6 +14,11 @@ Inputs, all known at the time of the forecast:
                          ADR14), r = log(RV so far x 24 / h / base), v = log(DVOL at h /
                          DVOL at 00:00).
 
+Range forecast for the Session SL (owner 2026-11-12, research_log "Session SL from HAR +
+DVOL"): the same morning inputs in an OLS on log(24h range / ADR14), the continuous version of
+the volatile target; forecast range % = ADR14 % x exp(yhat). TradeVault's min SL = k x this x
+the session weight. Fit with the logit, on the same days.
+
     uv run python -m btcmr.regime.vol_prob fit      # (re)fit and save the coefficients
 """
 
@@ -160,6 +165,48 @@ def training_frame(start: str = "2022-01-01") -> tuple[pd.DataFrame, pd.Series, 
     return pd.concat(parts), dv_h, pd.DataFrame(ups)
 
 
+def _range_fit(d: pd.DataFrame) -> dict:
+    df = d.assign(y=np.log(d["range"] / d["adr14"])).replace([np.inf, -np.inf], np.nan)
+    df = df.dropna(subset=MORNING + ["y"])
+    m = sm.OLS(df["y"], sm.add_constant(df[MORNING])).fit()
+    return {"cols": MORNING, "params": m.params.to_dict(), "n": int(len(df))}
+
+
+def range_pct(model: dict, x: dict, adr14: float, price: float) -> float:
+    """Forecast 24h range of the day in % of price (Session SL, owner 2026-11-12)."""
+    rm = model["range"]
+    yhat = rm["params"]["const"] + sum(rm["params"][c] * x[c] for c in rm["cols"])
+    return float(adr14 / price * 100 * np.exp(yhat))
+
+
+def fit_range(d: pd.DataFrame | None = None) -> dict:
+    """Add (or refresh) the range forecast in the saved model without refitting the logit."""
+    if d is None:
+        d, _, _ = training_frame_daily()
+    model = load_model()
+    model["range"] = _range_fit(d)
+    MODEL_FILE.write_text(json.dumps(model, indent=2, default=float))
+    return model
+
+
+def training_frame_daily(start: str = "2022-01-01") -> tuple[pd.DataFrame, None, None]:
+    """The daily part of training_frame (no intraday update inputs): enough for the range fit."""
+    end = pd.Timestamp.utcnow().tz_localize(None).floor("D")
+    dv_d = dvol_api.daily(pd.Timestamp(start) - pd.Timedelta(days=40), end)
+    parts = []
+    for y in range(int(start[:4]), end.year + 1):
+        lo = max(pd.Timestamp(start), pd.Timestamp(f"{y}-01-01") - pd.Timedelta(days=60))
+        try:
+            bars = load_bars(lo.date(), min(end, pd.Timestamp(f"{y}-12-31")).date())
+        except FileNotFoundError:
+            continue
+        d = daily_inputs(bars.drop(columns=["cvd", "spot_cvd"], errors="ignore"), dv_d)
+        d = d[(d.index.year == y) & d["is_weekday"]].dropna(subset=MORNING + ["volatile"])
+        d = d[d.index + pd.Timedelta(days=1) <= bars["ts"].max() + pd.Timedelta(minutes=1)]
+        parts.append(d)
+    return pd.concat(parts), None, None
+
+
 def fit() -> dict:
     d, _, ups = training_frame()
     morning = _logit_fit(d, MORNING)
@@ -177,7 +224,7 @@ def fit() -> dict:
         updates[str(h)] = _logit_fit(df.dropna(subset=UPDATE), UPDATE)
     model = {"fitted_at": datetime.now(UTC).isoformat(timespec="seconds"),
              "data_from": str(d.index.min().date()), "data_to": str(d.index.max().date()),
-             "morning": morning, "updates": updates}  # fmt: skip
+             "morning": morning, "updates": updates, "range": _range_fit(d)}  # fmt: skip
     MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
     MODEL_FILE.write_text(json.dumps(model, indent=2, default=float))
     return model
@@ -252,8 +299,9 @@ def morning_prob(bars: pd.DataFrame, day: pd.Timestamp, model: dict | None = Non
         return {"ok": False}
     row = d.loc[day]
     x = {c: float(row[c]) for c in MORNING}
+    rng = range_pct(model, x, float(row["adr14"]), float(row["open"])) if "range" in model else None
     return {"ok": True, "p": float(_logit_predict(model["morning"], x)[0]), "inputs": x,
-            "row": row}  # fmt: skip
+            "row": row, "range_pct": rng}  # fmt: skip
 
 
 def update_prob(bars: pd.DataFrame, day: pd.Timestamp, h: int, model: dict | None = None) -> dict:
@@ -276,8 +324,12 @@ def update_prob(bars: pd.DataFrame, day: pd.Timestamp, h: int, model: dict | Non
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="vol_prob")
-    parser.add_argument("command", choices=["fit"])
-    parser.parse_args(argv)
+    parser.add_argument("command", choices=["fit", "fit-range"])
+    a = parser.parse_args(argv)
+    if a.command == "fit-range":
+        m = fit_range()
+        print("range n", m["range"]["n"], {k: round(v, 3) for k, v in m["range"]["params"].items()})
+        return
     m = fit()
     print(json.dumps({k: m[k] for k in ("fitted_at", "data_from", "data_to")}))
     print(
