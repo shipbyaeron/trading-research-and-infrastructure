@@ -2,7 +2,9 @@
 
 import json
 
+import numpy as np
 import pandas as pd
+import pytest
 
 import btcmr.live.forecast_log as fl
 import btcmr.live.tradevault_sync as sync
@@ -120,3 +122,19 @@ def test_structure_rows_get_their_own_outcome_and_push(tmp_path, monkeypatch):
     kinds = {(b["kind"], b["p"]) for b in c.bodies}
     assert {("outcome", 1.0), ("s_outcome", -1.0), ("r_outcome", 3.0)} <= kinds  # VT = 3
     assert sync.push_forecasts(db, c) == 0
+
+
+def test_session_shares_point_in_time():
+    """Session shares (owner 2026-11-16): mean session range / day range over complete
+    weekdays before `before`; the day of `before` and later never count."""
+    ts = pd.date_range("2026-09-01", "2026-10-20 23:59", freq="1min")
+    hrs = ts.hour + ts.minute / 60
+    lo = np.where(hrs < 7, 100.0, np.where(hrs < 13.5, 130.0, 150.0))
+    hi = np.where(hrs < 7, 140.0, np.where(hrs < 13.5, 170.0, 200.0))
+    bars = pd.DataFrame({"ts": ts, "high": hi, "low": lo})
+    before = pd.Timestamp("2026-10-20")
+    later = bars["ts"] >= before
+    bars.loc[later, "high"] = 10_000.0  # must be ignored
+    sh = vol_prob.session_shares(bars, before)
+    assert sh == pytest.approx({"asia": 0.4, "eu": 0.4, "us": 0.5})
+    assert vol_prob.session_shares(bars, pd.Timestamp("2026-09-10")) is None  # too few days

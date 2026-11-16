@@ -179,6 +179,32 @@ def range_pct(model: dict, x: dict, adr14: float, price: float) -> float:
     return float(adr14 / price * 100 * np.exp(yhat))
 
 
+# Expected range by session (owner 2026-11-16, TradeVault P(volatile) Details): Asia 07:00-14:00,
+# Europe 14:00-20:30, US 20:30-07:00 UTC+7 = these UTC hours of the session day.
+SESSION_HOURS = {"asia": (0.0, 7.0), "eu": (7.0, 13.5), "us": (13.5, 24.0)}
+SHARE_DAYS = 30
+
+
+def session_shares(bars: pd.DataFrame, before: pd.Timestamp, days: int = SHARE_DAYS) -> dict | None:
+    """Mean (session range / day range) per session over the last `days` complete weekday UTC
+    sessions that ended by `before` (00:00 UTC of a day). Uses only bars before `before`."""
+    b = bars[bars["ts"] < before].set_index("ts")
+    out = {k: [] for k in SESSION_HOURS}
+    for day, g in b.groupby(b.index.floor("D")):
+        if day.dayofweek >= 5 or len(g) < 1380:  # weekdays with (almost) every minute
+            continue
+        rng = g["high"].max() - g["low"].min()
+        if not rng > 0:
+            continue
+        hrs = (g.index - day) / pd.Timedelta(hours=1)
+        for k, (lo, hi) in SESSION_HOURS.items():
+            s = g[(hrs >= lo) & (hrs < hi)]
+            out[k].append((s["high"].max() - s["low"].min()) / rng if len(s) else np.nan)
+    if min(len(v) for v in out.values()) < days:
+        return None
+    return {k: float(np.nanmean(v[-days:])) for k, v in out.items()}
+
+
 def fit_range(d: pd.DataFrame | None = None) -> dict:
     """Add (or refresh) the range forecast in the saved model without refitting the logit."""
     if d is None:
@@ -284,8 +310,11 @@ def provisional_prob(bars: pd.DataFrame, now: pd.Timestamp, model: dict | None =
     }
     if any(not np.isfinite(v) for v in x.values()):
         return {"ok": False}
+    price = float(past["close"].iloc[-1])
+    rng = range_pct(model, x, adr14, price) if "range" in model else None
     return {"ok": True, "day": day, "p": float(_logit_predict(model["morning"], x)[0]),
-            "inputs": x}  # fmt: skip
+            "inputs": x, "range_pct": rng, "adr14": adr14, "price": price,
+            "shares": session_shares(past, today)}  # fmt: skip
 
 
 def morning_prob(bars: pd.DataFrame, day: pd.Timestamp, model: dict | None = None) -> dict:
