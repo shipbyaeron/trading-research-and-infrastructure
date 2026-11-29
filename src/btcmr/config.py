@@ -1,8 +1,8 @@
 """Load named strategy parameters from config/params.yaml.
 
 Why this exists: every qualitative rule in docs/strategy.md becomes a named number
-(core principle 3). Code must never contain magic numbers like `0.005`; it asks for
-`params["risk"]["hard_stop_max_pct"]` instead. That way one file shows every assumption,
+(core principle 3). Code must never contain magic numbers like `14`; it asks for
+`params["adr"]["lookback_sessions"]` instead. That way one file shows every assumption,
 and a sensitivity test is just a different params file.
 """
 

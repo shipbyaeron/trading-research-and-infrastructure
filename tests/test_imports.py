@@ -4,7 +4,7 @@ import importlib
 
 import pytest
 
-SUBPACKAGES = ["data", "bars", "features", "regime", "events", "research", "live"]
+SUBPACKAGES = ["data", "bars", "features", "regime", "research", "live"]
 
 
 @pytest.mark.parametrize("name", SUBPACKAGES)

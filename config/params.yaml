@@ -1,0 +1,131 @@
+# Public subset of the research parameters: data, feature, volatility-model and research
+# settings only. Strategy, entry, alert and sizing parameters are not part of this repo.
+# Rule of thumb: if a number appears in code, it belongs in this file instead.
+
+instrument:
+  symbol: BTCUSDT
+  venue_perp: binance_usdm
+  venue_spot: binance_spot
+
+session:
+  # D1 (locked 2026-10-08): one session = one UTC calendar day, 00:00-24:00 UTC
+  # (= 07:00 Vietnam time, matches the owner's MMT chart, "Asia" day).
+  timezone: UTC
+  start: "00:00"
+  # Weekends are computed (bars, VWAP, ranges exist) but not traded: low volume and
+  # compressed TPO. Event studies and alerts use trade_weekdays only. Monday = 0.
+  trade_weekdays: [0, 1, 2, 3, 4]
+  # Pre-session regime read (Gate 0): uses data up to 00:00 UTC only, i.e. the previous
+  # session complete. Report sent at 00:05 UTC (07:05 Vietnam) so the 00:00 OI snapshot
+  # is published (see data.oi_publish_lag_s).
+  regime_read_utc: "00:05"
+  trading_window_utc: ["00:00", "10:00"]
+
+adr:
+  # D2 (locked 2026-10-08). Session range in USD; ADR = mean of previous completed sessions.
+  lookback_sessions: 14
+  weekdays_only: true          # weekend sessions do not enter the average
+  volatile_min_usage: 1.0      # strategy.md Gate 0: "ADR used >= 100%" = Volatile
+
+vwap:
+  # D3 (locked 2026-10-08). Exact trade-weighted VWAP and volume-weighted sigma, from
+  # running sums of bar columns quote_volume / price2_volume / volume.
+  anchors: [session, week, month]  # session = UTC day; week = Monday 00:00 UTC; month = 1st
+  band_multipliers: [1, 2, 3]
+  # No warm-up cut yet: features carry minutes_since_anchor; N decided from event study.
+  min_minutes_for_bands: null
+
+tpo:
+  # D4a (2026-10-08). TPO profile per session, 30-minute blocks (owner's MMT: Daily, 30m).
+  block_minutes: 30
+  # Row height = row_pct x session open price, rounded to row_round_usd (min one unit).
+  # 0.0006 ~ $50 at $85k, the owner's 30m chart (500 ticks x $0.1); ~$10 in 2022 at $16k.
+  row_pct: 0.0006
+  row_round_usd: 1
+  value_area_pct: 0.70
+  # D4b (locked 2026-10-08). Composite = rolling N completed WEEKDAY sessions, fixed at
+  # 00:00 UTC for the whole session, rebuilt on the current session's row grid.
+  # Both N are computed; the event study decides which one (if any) is kept.
+  composite_sessions: [5, 10]
+  # D4c (locked 2026-10-08). Anomalies from COMPLETED sessions only.
+  single_print_min_rows: 1     # MMT marks single prints with no minimum length
+  tail_min_rows: 2             # MMT Tails "min edges" = 2
+  poor_extreme_min_tpos: 2     # >= 2 TPOs on the extreme row = poor high / low
+  anomaly_max_age_sessions: 60 # unfilled / unrepaired levels tracked up to this age
+
+regime:
+  # D11a (locked 2026-10-08, revised same day after base rates). Realized regime label of
+  # a completed weekday session (ground truth for Phase 4). Volatility: adr.volatile_min_usage
+  # on the full session. Trending = |close - open| >= trend_min_efficiency x range AND the
+  # close is in the outer trend_close_outer_frac of the range, on the side of the move.
+  trend_min_efficiency: 0.5
+  trend_close_outer_frac: 0.2
+  # Research variant only (first definition, almost never true on 24h BTC sessions):
+  # close beyond +/-1 sigma of VWAP and last VWAP touch within the first 360 minutes.
+
+fuel:
+  # D14 (2026-10-09). OI fuel for the report: latest known OI ranked against the OI
+  # snapshots of the last lookback_days; crowding from funding and the global long/short
+  # account ratio ranked against their own last crowd_lookback_days.
+  lookback_days: 30
+  high_pct: 0.80               # OI in the top 20% of 30 days = HIGH fuel
+  low_pct: 0.20                # bottom 20% = LOW fuel
+  crowd_lookback_days: 60
+  crowd_pct: 0.25              # funding AND L/S both in their top 25% = longs crowded
+  # D14b (owner 2026-10-15). OI build: largest OI rise from a trough in the last
+  # build_window_h hours, on the aggregate OI (live/oi_venues.py CORE venues).
+  build_window_h: 24
+  build_ref_days: 60           # reference: the same statistic at the previous 60 daily opens
+  build_strong_pct: 0.80       # top 20% of the reference = a strong build (owner option a)
+  build_min_price_adr: 0.25    # owner 2026-10-15: price over the build must move this x
+                               # ADR14 to call a trapped side; less = "flat"
+
+regime_forecast:
+  # D16 (2026-10-09). Probabilities, not a classifier (research_log 2026-10-09).
+  adr_prev_bins: [0.8, 1.5]    # yesterday's usage: low / mid / high (high edge 1.2 -> 1.5,
+                               # owner 2026-10-14, research_log 2026-10-14)
+  nowcast_bins: [0.4, 0.6]     # ADR used so far: low / mid / high
+  nowcast_hours_utc: [4, 7, 10, 13]  # 11:00, 14:00, 17:00, 20:00 Vietnam (owner 2026-10-21:
+                                     # later trading too; was 10:00, 12:00, 14:00)
+
+costs:
+  # D13 (locked 2026-10-08). Costs always on (core principle 5). Owner executes on Lighter
+  # (0% maker / taker today) with market orders for entry, take profit and stop.
+  execution_venue: lighter
+  fee_bps_per_side_scenarios: [0, 2, 5]   # 0 = today on Lighter; 5 ~ Binance VIP0 taker
+  entry_slippage_bps: 1                   # market entry
+  target_slippage_bps: 1                  # market take profit
+  stop_slippage_bps: 3                    # market stop, normal conditions
+  stop_slippage_atr_scaling: true         # stop slippage grows with ATR(30m); factor
+                                          # calibrated later from live fills
+  funding_source: binance_actual          # Lighter funds hourly; Binance 8h rates as proxy
+
+research:
+  # Decided 2026-10-08, see docs/research_log.md.
+  data_start: "2022-01-01"     # first session downloaded
+  insample_end: "2025-09-30"   # last session usable for development
+  # Locked holdout (core principle 6). Never touch until the final test.
+  holdout_start: "2025-10-01"
+  holdout_end: "2026-09-30"
+  # Sessions after holdout_end are forward data (paper / live), never used for tuning.
+
+data:
+  # Point-in-time assumptions about when data becomes known (core principle 2).
+  # Binance publishes each 5m OI snapshot 20-139 s after its timestamp (measured
+  # 2026-10-08). A snapshot stamped T is treated as known at T + this lag.
+  oi_publish_lag_s: 180
+  # Bad prints: a trade more than bad_print_max_dev away from the median of the previous
+  # bad_print_ref_trades trades is dropped before building bars. Recalibrated 2026-10-08
+  # on the full history: real violent moves deviate at most 4.4% (FOMC 2022-09-21; also
+  # 2023-08-17, 2025-10-10), the 2022-09-06 glitch prints 8.6-48%. 3% wrongly removed
+  # real trades on those three days.
+  bad_print_max_dev: 0.06
+  bad_print_ref_trades: 200
+
+# Filled in together during docs/definitions.md work (Phase 3+), e.g.:
+# regime:
+#   adr_lookback_days: 14
+#   volatile_adr_used_min: 1.0
+# fuel:
+#   oi_drop_pct_15m: null
+

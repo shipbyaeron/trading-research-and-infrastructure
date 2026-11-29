@@ -1,7 +1,7 @@
 [project]
 name = "btcmr"
 version = "0.1.0"
-description = "Systematic research and alerting for a BTC intraday mean-reversion (orderflow fade) strategy."
+description = "Point-in-time BTC orderflow data pipeline, feature library and volatility research (public subset)."
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -22,11 +22,6 @@ dependencies = [
 btcmr-data = "btcmr.data.cli:main"
 btcmr-liq = "btcmr.live.liq_recorder:main"
 btcmr-bars = "btcmr.bars.pipeline:main"
-btcmr-study = "btcmr.research.event_study:main"
-btcmr-report = "btcmr.live.regime_report:main"
-btcmr-telegram = "btcmr.live.telegram:main"
-btcmr-desk = "btcmr.live.desk:main"
-btcmr-journal = "btcmr.live.journal:main"
 
 [dependency-groups]
 dev = [
