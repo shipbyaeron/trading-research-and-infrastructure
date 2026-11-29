@@ -29,11 +29,8 @@ model has never seen. That needs three things most retail backtests skip:
 | Range forecast for the trading window: HAR + DVOL vs ATR(100) | **Holdout log RMSE 0.279 vs 0.363 for ATR** (in-sample 0.328 vs 0.394, better in all 4 years). Pre-registered 2026-11-12. |
 | Volatile-day probability, before the open | Hit 65.9% vs 60.5% "always quiet" on the holdout, best Brier score of 4 models. Weak but real, and well calibrated. |
 | Volatile-day update during the session | 70-75% at the intraday checkpoints. Found and fixed a 1-hour DVOL lookahead in my own test; conclusions held. |
-| Mechanical version of my MR setups (not in this repo) | **No edge after costs.** ~122,600 MR candidate rules and 20,000-model searches, every finalist negative on the holdout. |
 
-The last row is the most useful one for me: the mechanical rules do not carry the edge, so
-what I trade stays discretionary, and the machine does what it measures well (volatility,
-range, data). Full write-ups, with every number: [docs/research_log_volatility.md](docs/research_log_volatility.md).
+Full write-ups, with every number: [docs/research_log_volatility.md](docs/research_log_volatility.md).
 
 ## What is in the repo
 
