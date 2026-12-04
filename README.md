@@ -20,7 +20,8 @@ model has never seen. That needs three things most retail backtests skip:
 2. **A test that is written before it is run.** Hypothesis, inputs, metric and pass rule go
    in the research log first; the result goes in after, even when it fails.
 3. **A holdout that is locked.** 2025-10-01 to 2026-09-30 was set aside on day one and
-   opened once per question.
+   opened only for final tests. Every look is logged, including one declared second look
+   at the volatile-day holdout.
 
 ## Results so far
 
@@ -50,8 +51,8 @@ Full write-ups, with every number: [docs/research_log_volatility.md](docs/resear
 I designed the research and made every decision: what to measure, how each idea becomes a
 number, the pre-registrations, the pass rules, what to keep and what to drop. The code was
 written with Claude Code (an AI coding assistant) to those specs; I review it block by
-block and check feature values against my trading terminal. My own Python is basic. Commits
-are co-authored with Claude for that reason.
+block and check feature values against my trading terminal. Commits are co-authored with
+Claude for that reason.
 
 The history here is the real history of the private repo, filtered to the files above
 (49 of 271 commits touch them). Nothing was squashed or rewritten except removing paths.
